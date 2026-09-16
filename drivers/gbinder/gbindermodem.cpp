@@ -18,6 +18,7 @@
 #include "gbindermodem.h"
 #include "gbinderinterface.h"
 #include "gbinder.hpp"
+#include <atrparser.h>
 
 #include <algorithm>
 #include <iostream>
@@ -139,70 +140,11 @@ GBinderLocalReply* radioConfigResponseHandler(GBinderLocalObject *obj, GBinderRe
                 PhysicalSlot slot;
                 std::vector<uint8_t> atr;
                 std::string atrHex = slotArr[i].atr.data.str ? std::string(slotArr[i].atr.data.str, slotArr[i].atr.len) : "";
-                bool euiccSupported = false;
 
-                atr.reserve(atrHex.length() / 2);
-
-                for (auto i = 0; i < atrHex.length(); i += 2)
-                {
-                    std::string byteString = atrHex.substr(i, 2);
-                    uint8_t byte = static_cast<uint8_t>(std::stoi(byteString, nullptr, 16));
-                    atr.push_back(byte);
-                }
-
-                int index = 1;
-                while (index < atr.size())
-                {
-                    uint8_t tai, tbi, tci;
-                    uint8_t tdi = atr[index];
-                    uint8_t type = tdi & T_MASK;
-                    bool hasTAi = false, hasTBi = false, hasTCi = false;
-
-                    std::cout << "TD" << index << ": " << std::hex << static_cast<int>(tdi) << std::dec << std::endl;
-                    std::cout << "Type: " << static_cast<int>(type) << std::endl;
-
-                    // Has TAi
-                    if ((tdi | 0xEF) == 0xFF)
-                    {
-                        tai = atr[++index];
-                        hasTAi = true;
-                    }
-
-                    // Has TBi
-                    if ((tdi | 0xDF) == 0xFF)
-                    {
-                        tbi = atr[++index];
-                        hasTBi = true;
-
-                        if (type == T_GLOBAL_IDENTIFIER)
-                        {
-                            uint8_t gID = atr[index];
-                            // Check if eUICC is supported
-                            euiccSupported = (gID & (1 << 1) && (gID & (1 << 7)));
-                        }
-                    }
-
-                    // Has TCi
-                    if ((tdi | 0xBF) == 0xFF)
-                    {
-                        tci = atr[++index];
-                        hasTCi = true;
-                    }
-
-                    // Has TDi
-                    if ((tdi | 0x7F) == 0xFF)
-                    {
-                        index++;
-                    }
-                    else
-                    {
-                        std::cout << "ran out of interface bytes" << std::endl;
-                        break;
-                    }
-                }
+                ATRParser parser(atrHex);
 
                 slot.slotId = i;
-                slot.type = euiccSupported ? SlotType::SLOT_TYPE_EUICC : SlotType::SLOT_TYPE_UICC;
+                slot.type = parser.euiccSupported() ? SlotType::SLOT_TYPE_EUICC : SlotType::SLOT_TYPE_UICC;
 
                 if (slotArr[i].logicalSlotId >= 0)
                     slotMapping.insert(slotMapping.begin() + slotArr[i].logicalSlotId, i);
