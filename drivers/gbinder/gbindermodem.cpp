@@ -36,6 +36,7 @@ GMainLoop* g_binderLoop = nullptr;
 std::vector<PhysicalSlot> g_physicalSlots;
 std::vector<AidlSlot> g_aidlSlots;
 std::vector<int> g_slotMapping;
+bool g_phoneCapabilityReceived = false;
 bool g_slotStatusReceived = false;
 bool g_slotMappingChangeReceived = false;
 
@@ -66,11 +67,28 @@ GBinderLocalReply* radioConfigResponseHandler(GBinderLocalObject *obj, GBinderRe
         std::cerr << "Error in radio config response: " << error << std::endl;
     }
 
+    if (code == AIDL_RADIO_CONFIG_GET_PHONE_CAPABILITY_RESPONSE)
+    {
+        uint8_t maxActiveData = 0;
+        uint8_t maxActiveInternetData = 0;
+        guint32 internetLingeringSupported = 0;
+        guint32 logicalSlotCount = 0;
+
+        binder_read_parcelable_size(&reader);
+        gbinder_reader_read_byte(&reader, &maxActiveData);
+        gbinder_reader_read_byte(&reader, &maxActiveInternetData);
+        gbinder_reader_read_uint32(&reader, &internetLingeringSupported);
+        gbinder_reader_read_uint32(&reader, &logicalSlotCount);
+
+        // Ignore the rest
+        g_slotMapping.resize(logicalSlotCount, -1);
+        g_phoneCapabilityReceived = true;
+    }
+
     if (code == HIDL_RADIO_CONFIG_GET_SIM_SLOT_STATUS_RESPONSE || code == AIDL_RADIO_CONFIG_GET_SIM_SLOT_STATUS_RESPONSE)
     {
         std::vector<PhysicalSlot> slots;
         // logical slot index <-> physical slot index mapping
-        std::vector<int> slotMapping = {-1, -1};
 
         if (self->m_aidl)
         {
@@ -123,7 +141,8 @@ GBinderLocalReply* radioConfigResponseHandler(GBinderLocalObject *obj, GBinderRe
                     aidlSlots.push_back(aidlSlot);
 
                     if (logicalSlotId >= 0 && currentPort)
-                        slotMapping.insert(slotMapping.begin() + logicalSlotId, slot.slotId);
+                        // For AIDL, we already fill up g_slotMapping, so we just need to assign the mappings
+                        g_slotMapping[logicalSlotId] = slot.slotId;
                 }
 
                 gbinder_reader_read_int32(&reader, &mepMode);
@@ -134,6 +153,8 @@ GBinderLocalReply* radioConfigResponseHandler(GBinderLocalObject *obj, GBinderRe
         {
             gsize slotCount;
             const struct SimSlotStatus* slotArr = gbinder_reader_read_hidl_type_vec(&reader, struct SimSlotStatus, &slotCount);
+
+            g_slotMapping.resize(slotCount, -1);
 
             for (gsize i = 0; i < slotCount; ++i)
             {
@@ -147,14 +168,13 @@ GBinderLocalReply* radioConfigResponseHandler(GBinderLocalObject *obj, GBinderRe
                 slot.type = parser.euiccSupported() ? SlotType::SLOT_TYPE_EUICC : SlotType::SLOT_TYPE_UICC;
 
                 if (slotArr[i].logicalSlotId >= 0)
-                    slotMapping.insert(slotMapping.begin() + slotArr[i].logicalSlotId, i);
+                    g_slotMapping[slotArr[i].logicalSlotId] = i;
 
                 slots.push_back(slot);
             }
         }
         g_slotStatusReceived = true;
         g_physicalSlots = slots;
-        g_slotMapping = slotMapping;
     }
 
     if (code == HIDL_RADIO_CONFIG_SET_SIM_SLOT_MAPPING_RESPONSE || code == AIDL_RADIO_CONFIG_SET_SIM_SLOT_MAPPING_RESPONSE)
@@ -207,6 +227,23 @@ GBinderModem::GBinderModem(std::shared_ptr<GBinderServiceManager> sm, GMainLoop*
     gbinder_writer_append_local_object(&writer, nullptr);
     gbinder_client_transact_sync_reply(m_client, aidl ? AIDL_RADIO_CONFIG_SET_RESPONSE_FUNCTIONS : HIDL_RADIO_CONFIG_SET_RESPONSE_FUNCTIONS, request, &status);
     gbinder_local_request_unref(request);
+
+    // On HIDL, simSlotStatus will fill our logical slots, because every physical slot must be bound to a logical slot
+    // However on AIDL slots can be detached, so we need to get the actual number of logical slots
+    if (aidl)
+    {
+        g_phoneCapabilityReceived = false;
+
+        request = gbinder_client_new_request(m_client);
+        gbinder_local_request_init_writer(request, &writer);
+        gbinder_writer_append_int32(&writer, 1000);
+        gbinder_client_transact_sync_reply(m_client, AIDL_RADIO_CONFIG_GET_PHONE_CAPABILITY, request, &status);
+        gbinder_local_request_unref(request);
+
+        while (!g_phoneCapabilityReceived) {
+            g_main_loop_run(m_loop);
+        }
+    }
 
     g_slotStatusReceived = false;
 
