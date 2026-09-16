@@ -70,8 +70,7 @@ LPA::LPA(std::shared_ptr<EuiccInterface> euiccInterface):
         auto response = driver->transmit(std::move(command));
 
         *rx_len = response.second;
-        *rx = (uint8_t*)malloc(*rx_len);
-        std::memcpy(*rx, response.first.get(), *rx_len);
+        *rx = response.first.release();
 
         return 0;
     };
