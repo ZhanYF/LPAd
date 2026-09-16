@@ -266,7 +266,7 @@ void LPA::installProfile(const std::string& smdp, const std::string& activationC
         profile.enabled = false;
         m_pendingProfile = profile;
 
-        m_pendingProfileCv.wait(lock, [this] { return pendingConfirmation(); });
+        m_pendingProfileCv.wait(lock, [this] { return !pendingConfirmation(); });
 
         bool allowed = m_pendingConfirmation;
         m_pendingConfirmation = false;
