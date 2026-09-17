@@ -260,6 +260,27 @@ GBinderModem::GBinderModem(std::shared_ptr<GBinderServiceManager> sm, GMainLoop*
     m_physicalSlots = g_physicalSlots;
     m_aidlSlots = g_aidlSlots;
 
+    // On android, we can't have unmapped slots. therefore default to a 1:1 mapping if android reports any unmapped logical slots
+    // todo: maybe explicity check for aidl support, and map logical0 to phys0port0, and logical1 to phys1port0 by checking m_aidlSlots
+    bool updateMapping = false;
+    for (auto physicalSlotId : g_slotMapping)
+    {
+        if (physicalSlotId == -1)
+        {
+            updateMapping = true;
+            break;
+        }
+    }
+
+    if (updateMapping)
+    {
+        setSlotMapping(0, 0);
+        if (g_slotMapping.size() > 1)
+        {
+            setSlotMapping(1, 1);
+        }
+    }
+
     for (auto i = 0; i < g_slotMapping.size(); ++i)
     {
         PhysicalSlot& slot = m_physicalSlots[g_slotMapping[i]];
