@@ -29,9 +29,6 @@ constexpr const char* HIDL_RADIO_CONFIG_RESPONSE_IFACE = "android.hardware.radio
 constexpr const char* AIDL_RADIO_CONFIG_IFACE = "android.hardware.radio.config.IRadioConfig";
 constexpr const char* AIDL_RADIO_CONFIG_RESPONSE_IFACE = "android.hardware.radio.config.IRadioConfigResponse";
 
-constexpr uint8_t T_MASK = 0b00001111;
-constexpr uint8_t T_GLOBAL_IDENTIFIER = 15;
-
 GMainLoop* g_binderLoop = nullptr;
 std::vector<PhysicalSlot> g_physicalSlots;
 std::vector<AidlSlot> g_aidlSlots;

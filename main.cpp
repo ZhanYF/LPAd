@@ -28,7 +28,12 @@
 #include <driver_interface.h>
 #include <modem_interface.h>
 
+#ifdef LPAD_ENABLE_GBINDER
 #include "drivers/gbinder/gbinder.hpp"
+#endif
+#ifdef LPAD_ENABLE_MBIM
+#include "drivers/mbim/mbim.h"
+#endif
 #include "threadpool.h"
 
 SDBUSCPP_REGISTER_STRUCT(EuiccInfo, osVersion, availableMemory)
@@ -183,11 +188,20 @@ int main(void)
     std::vector<std::unique_ptr<sdbus::IObject>> euiccObjects;
     std::vector<std::unique_ptr<LPA>> lpaInstances;
 
-    if (GBinderDriver::usable())
+#ifdef LPAD_ENABLE_GBINDER
+    if (!g_driver && GBinderDriver::usable())
     {
         g_driver = new GBinderDriver();
     }
-    else
+#endif
+#ifdef LPAD_ENABLE_MBIM
+    if (!g_driver && MBIMDriver::usable())
+    {
+        g_driver = new MBIMDriver();
+    }
+#endif
+
+    if (!g_driver)
     {
         std::cerr << "No usable driver found" << std::endl;
         return 1;
